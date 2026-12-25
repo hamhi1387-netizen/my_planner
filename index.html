@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>برنامه‌ریز من</title>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#8b5cf6"><link rel="apple-touch-icon" href="icon-192.png">
+<style>
+body{margin:auto;max-width:640px;padding:12px;background:#0b0820;color:#f1f5f9;font:15px/1.8 system-ui,sans-serif;color-scheme:dark}
+.card{background:#17132f;border:1px solid #3a3170;border-radius:20px;padding:14px;margin:10px 0}
+h1{font-size:20px}h3{margin:0 0 6px;font-size:15px}small{color:#a5a0c8}
+button,input,select{font:inherit;color:inherit;background:#221c44;border:1px solid #3a3170;border-radius:12px;padding:7px 10px;margin:3px 0}
+button.on,.go{background:linear-gradient(120deg,#8b5cf6,#ec4899);border:0}
+input,select{width:100%;box-sizing:border-box}input[type=checkbox]{width:20px;height:20px}
+.row{display:flex;gap:6px;align-items:center;justify-content:space-between}
+.bar{height:9px;background:#221c44;border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,#06b6d4,#8b5cf6)}
+.warn{border-color:#f59e0b}
+</style></head><body>
+<h1>✨ برنامه‌ریز من</h1>
+<nav class="row" id="nav"></nav><main id="main"></main>
+<script>
+const $=id=>document.getElementById(id),KEY='my_planner_v1';
+let S={books:[],acts:[],done:{},fix:{},from:8,to:22,speed:10,rest:''},tab='today',count=14;
+try{S={...S,...JSON.parse(localStorage.getItem(KEY))}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('ذخیره نشد')}};
+const fa=n=>String(n).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d]);
+const en=s=>String(s).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const day=i=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+i);return d};
+const nice=d=>d.toLocaleDateString('fa-IR-u-ca-persian',{weekday:'long',day:'numeric',month:'long'});
+const WD=['یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه','شنبه'];
+const jf=new Intl.DateTimeFormat('en-US-u-ca-persian',{year:'numeric',month:'numeric',day:'numeric'});
+const jal=d=>{const p={};jf.formatToParts(d).forEach(x=>p[x.type]=parseInt(x.value));return p.year+'/'+p.month+'/'+p.day};
+function fromJal(t){const w=en(t).trim().split(/[\/\-]/).map(Number).join('/');for(let i=0;i<800;i++)if(jal(day(i))===w)return iso(day(i))}
+const mins=t=>{const[h,m]=t.split(':');return h*60+ +m};
+const actsOn=d=>S.acts.filter(a=>a.date?a.date===iso(d):a.wd==d.getDay()).sort((a,b)=>mins(a.s)-mins(b.s));
+function free(d){if(S.rest!==''&&d.getDay()==S.rest)return 0;let at=S.from*60,f=0;const end=S.to*60;
+for(const a of actsOn(d)){f+=Math.max(0,Math.min(mins(a.s),end)-at);at=Math.max(at,mins(a.e))}
+return (f+Math.max(0,end-at))/60}
+// pages per date per book; unread pages are re-spread automatically
+function plan(){const P={},warn=[],today=iso(day(0));
+for(const b of S.books){let left=b.total-b.read;for(const k in S.done)left-=S.done[k][b.id]||0;left=Math.max(0,left);
+const ds=[];for(let i=0;i<800&&iso(day(i))<b.due;i++){const d=day(i),k=iso(d);
+if(S.done[k]&&b.id in S.done[k]){(P[k]=P[k]||{})[b.id]=S.done[k][b.id];continue}ds.push({k,w:free(d),x:(S.fix[k]||{})[b.id]})}
+let rest=left,W=0;for(const d of ds){if(d.x!=null){d.n=Math.min(d.x,rest);rest-=d.n}else W+=d.w}
+let acc=0,given=0;for(const d of ds){if(d.x==null){acc+=d.w;const c=W?Math.round(rest*acc/W):0;d.n=c-given;given=c}if(d.n)(P[d.k]=P[d.k]||{})[b.id]=d.n}
+const short=left-ds.reduce((s,d)=>s+d.n,0);if(short>0)warn.push(`«${esc(b.name)}»: برای ${fa(short)} صفحه روز آزادی تا امتحان نمانده است.`)}
+for(const k in P){if(k<today)continue;const n=Object.values(P[k]).reduce((a,c)=>a+c,0),h=free(new Date(k+'T12:00'));
+if(n>h*S.speed){warn.push(`فشار زیاد: از ${nice(new Date(k+'T12:00'))} حجم مطالعه بیشتر از وقت آزاد است.`);break}}
+return{P,warn}}
+function dayCard(i,P){const d=day(i),k=iso(d),items=S.books.filter(b=>P[k]&&P[k][b.id]!=null);
+return `<div class="card"><h3>${i?nice(d):'امروز، '+nice(d)}</h3><small>وقت آزاد: ${fa(+free(d).toFixed(1))} ساعت</small>
+${actsOn(d).map(a=>`<div>🕒 <small>${fa(a.s)}–${fa(a.e)}</small> ${esc(a.name)}</div>`).join('')}
+${items.map(b=>`<div class="row"><span>${i?'📖':`<input type="checkbox" data-done="${b.id}" ${S.done[k]&&b.id in S.done[k]?'checked':''}>`} ${esc(b.name)}</span><button data-fix="${b.id}" data-k="${k}" data-n="${P[k][b.id]}">${fa(P[k][b.id])} ص ✏️</button></div>`).join('')||'<div><small>مطالعه‌ای برنامه‌ریزی نشده</small></div>'}</div>`}
+const field=(id,label,v='',type='text')=>`<small>${label}</small><input id="${id}" type="${type}" value="${v}">`;
+const list=(a,key,text)=>a.map((x,i)=>`<div class="row"><span>${text(x)}</span><button data-del="${key}" data-i="${i}">🗑</button></div>`).join('');
+function render(){
+$('nav').innerHTML=[['today','امروز'],['plan','برنامه'],['books','درس‌ها'],['acts','مشغولی‌ها'],['set','تنظیمات']].map(([v,l])=>`<button data-tab="${v}" class="${v===tab?'on':''}">${l}</button>`).join('');
+const{P,warn}=plan(),W=warn.map(w=>`<div class="card warn">⚠️ ${w}</div>`).join('');let h='';
+if(tab==='today'){h=S.books.length?W+dayCard(0,P)+S.books.map(b=>{let r=b.read;for(const k in S.done)r+=S.done[k][b.id]||0;const q=Math.min(100,Math.round(r/b.total*100));return`<div class="card"><div class="row"><b>${esc(b.name)}</b><span>${fa(q)}٪</span></div><div class="bar"><i style="width:${q}%"></i></div><small>${fa(r)} از ${fa(b.total)} صفحه</small></div>`}).join(''):'<div class="card">برای شروع، از تب «مشغولی‌ها» کارهایتان و از تب «درس‌ها» کتاب‌هایتان را اضافه کنید.</div>'}
+if(tab==='plan')h=W+Array.from({length:count},(_,i)=>dayCard(i,P)).join('')+'<button class="go" data-more>روزهای بیشتر</button>';
+if(tab==='books')h=`<div class="card">${list(S.books,'books',b=>`${esc(b.name)} <small>${fa(b.total)} ص، امتحان: ${fa(jal(new Date(b.due+'T12:00')))}</small>`)}</div><div class="card"><h3>درس جدید</h3>${field('bn','نام درس')}${field('bt','تعداد کل صفحات','','number')}${field('br','صفحاتی که قبلاً خوانده‌اید',0,'number')}${field('bd','تاریخ امتحان یا مهلت (مثلاً ۱۴۰۵/۱۱/۱۰)')}<button class="go" data-add="book">افزودن</button></div>`;
+if(tab==='acts')h=`<div class="card">${list(S.acts,'acts',a=>`${esc(a.name)} <small>${a.date?fa(jal(new Date(a.date+'T12:00'))):'هر '+WD[a.wd]} ${fa(a.s)}–${fa(a.e)}</small>`)}</div><div class="card"><h3>مشغولی جدید</h3>${field('an','عنوان (کلاس، ورزش، کار…)')}<small>تکرار هفتگی در</small><select id="aw">${WD.map((w,i)=>`<option value="${i}">${w}</option>`).join('')}</select>${field('ad','یا فقط یک بار در این تاریخ (اختیاری)')}${field('as','از ساعت','10:00','time')}${field('ae','تا ساعت','12:00','time')}<button class="go" data-add="act">افزودن</button></div>`;
+if(tab==='set')h=`<div class="card">${field('from','شروع روز (ساعت)',S.from,'number')}${field('to','پایان مطالعه (ساعت)',S.to,'number')}${field('speed','سرعت مطالعه (صفحه در ساعت)',S.speed,'number')}<small>روز استراحت</small><select id="rest"><option value="">ندارم</option>${WD.map((w,i)=>`<option value="${i}" ${S.rest===String(i)?'selected':''}>${w}</option>`).join('')}</select><button class="go" data-add="set">ذخیره</button></div><div class="card"><h3>پشتیبان‌گیری</h3><button data-export>دریافت فایل پشتیبان</button><small>بازیابی از فایل:</small><input type="file" id="imp" accept=".json"></div>`;
+$('main').innerHTML=h}
+document.body.onclick=e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset,v=id=>$(id).value.trim();
+if(d.tab){tab=d.tab}else if('more'in d)count+=14;
+else if(d.add==='book'){const due=fromJal(v('bd')),total=+v('bt'),read=+v('br')||0;if(!v('bn')||!(total>0)||read<0||read>total||!due||due<=iso(day(0)))return alert('نام، صفحات و یک تاریخ آینده را درست وارد کنید');S.books.push({id:'b'+Date.now(),name:v('bn'),total,read,due})}
+else if(d.add==='act'){const date=v('ad')?fromJal(v('ad')):'';if(!v('an')||date===undefined||!v('as')||mins(v('ae'))<=mins(v('as')))return alert('عنوان، تاریخ و ساعت را درست وارد کنید');S.acts.push({name:v('an'),wd:+v('aw'),date,s:v('as'),e:v('ae')})}
+else if(d.add==='set'){const from=+v('from'),to=+v('to'),speed=+v('speed');if(!(from>=0&&to<=24&&to>from&&speed>0))return alert('عددها درست نیستند');Object.assign(S,{from,to,speed,rest:v('rest')});alert('ذخیره شد')}
+else if(d.del){if(!confirm('حذف شود؟'))return;S[d.del].splice(+d.i,1)}
+else if(d.fix){const n=prompt('چند صفحه در این روز؟ (خالی = خودکار)',d.n);if(n===null)return;const f=S.fix[d.k]=S.fix[d.k]||{};if(n.trim()==='')delete f[d.fix];else if(+en(n)>=0)f[d.fix]=Math.floor(+en(n));
+if(S.done[d.k]&&d.fix in S.done[d.k])delete S.done[d.k][d.fix]}
+else if('export'in d){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='planner-backup.json';a.click();return}
+else return;save();render()};
+document.body.onchange=e=>{const id=e.target.dataset.done;
+if(id){const k=iso(day(0)),o=S.done[k]=S.done[k]||{};if(e.target.checked)o[id]=plan().P[k][id];else delete o[id];save();render()}
+if(e.target.id==='imp'&&e.target.files[0])e.target.files[0].text().then(t=>{const x=JSON.parse(t);if(!Array.isArray(x.books)||!Array.isArray(x.acts))throw 0;S={...S,...x};save();render();alert('بازیابی شد')}).catch(()=>alert('فایل معتبر نیست'))};
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+render();
+</script></body></html>
